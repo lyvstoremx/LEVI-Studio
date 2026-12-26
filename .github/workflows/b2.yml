@@ -1,0 +1,23 @@
+name: b2
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    container:
+      image: unityci/editor:ubuntu-2022.3.62f3-ios-3
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - name: activar
+        env:
+          U: ${{ secrets.UNITY_EMAIL }}
+          P: ${{ secrets.UNITY_PASSWORD }}
+        run: unity-editor -batchmode -nographics -username "$U" -password "$P" -logFile /dev/stdout || true
+      - name: revisar licencia
+        run: ls -la ~/.local/share/unity3d/Unity/ || true
+      - name: build
+        run: unity-editor -batchmode -nographics -projectPath . -executeMethod BuildHolo.CI -logFile /dev/stdout
+      - uses: actions/upload-artifact@v4
+        with:
+          name: holo
+          path: salida
