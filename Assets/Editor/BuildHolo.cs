@@ -15,7 +15,7 @@ public class BuildHolo
         if (imp != null) { imp.assetBundleName = "holo"; imp.SaveAndReimport(); }
         string dir = "salida";
         Directory.CreateDirectory(dir);
-        BuildPipeline.BuildAssetBundles(dir, BuildAssetBundleOptions.None, BuildTarget.iOS);
+        BuildPipeline.BuildAssetBundles(dir, BuildAssetBundleOptions.ChunkBasedCompression, BuildTarget.iOS);
         string src = Path.Combine(dir, "salida");
         if (File.Exists(src)) { File.Copy(src, Path.Combine(dir, "holo"), true); File.Delete(src); }
         AssetDatabase.Refresh();
