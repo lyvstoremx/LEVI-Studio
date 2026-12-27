@@ -2,92 +2,116 @@ Shader "FF/HoloLEVI"
 {
     Properties
     {
-        _BaseColor ("Base", Color) = (0.015,0.015,0.02,1)
+        _MainTex ("Albedo", 2D) = "white" {}
+        _Mask ("Mask", 2D) = "black" {}
+        _HoloColor ("Holo", Color) = (0.85,0.02,0.02,1)
         _RimColor ("Rim", Color) = (1,1,1,1)
-        _RimPower ("Rim Power", Range(1,10)) = 4.5
-        _RimIntensity ("Rim Intensity", Range(0,10)) = 4
-        _GlowColor ("Glow", Color) = (1,0.12,0.6,1)
-        _GlowIntensity ("Glow Intensity", Range(0,10)) = 3
-        _CrackColor ("Crack", Color) = (1,0.15,0.65,1)
-        _CrackScale ("Crack Scale", Range(1,60)) = 14
-        _CrackWidth ("Crack Width", Range(0.005,0.5)) = 0.05
-        _SpecPower ("Spec Power", Range(20,400)) = 180
-        _SpecIntensity ("Spec Intensity", Range(0,4)) = 1.3
-        _ScanSpeed ("Scan Speed", Range(0,10)) = 2
-        _ScanScale ("Scan Scale", Range(10,400)) = 130
-        _ScanIntensity ("Scan Intensity", Range(0,3)) = 0.5
-        _Outline ("Outline", Range(0,0.1)) = 0.02
+        _BodyDark ("Body Dark", Range(0,1)) = 0.08
+        _ScanDensity ("Scan Density", Float) = 180
+        _ScanSpeed ("Scan Speed", Float) = 6
+        _ScanStrength ("Scan Strength", Range(0,1)) = 0.65
+        _GlitchAmount ("Glitch", Range(0,1)) = 0.35
+        _GlitchSpeed ("Glitch Speed", Float) = 12
+        _Flicker ("Flicker", Range(0,1)) = 0.15
+        _Alpha ("Alpha", Range(0,1)) = 0.92
+        _EmissiveR ("Emissive", Float) = 1
+        _NameRepeat ("Name Repeat", Float) = 3
+        _NameScroll ("Name Scroll", Float) = 0.15
+        _NameSize ("Name Size", Range(0.05,1)) = 0.3
+        _NameCenter ("Name Center", Range(0,1)) = 0.5
+        _NameIntensity ("Name Intensity", Range(0,4)) = 2
     }
     SubShader
     {
-        Tags { "Queue"="Geometry" "RenderType"="Opaque" }
+        Tags { "Queue"="Transparent+1" "RenderType"="Transparent" }
+        Blend SrcAlpha OneMinusSrcAlpha
+        ZWrite Off
+        Cull Back
         LOD 300
         CGINCLUDE
         #include "UnityCG.cginc"
-        struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; };
-        struct v2f { float4 pos:SV_POSITION; float3 wN:TEXCOORD0; float3 wP:TEXCOORD1; float2 uv:TEXCOORD2; };
-        float4 _BaseColor, _RimColor, _GlowColor, _CrackColor;
-        float _RimPower, _RimIntensity, _GlowIntensity, _CrackScale, _CrackWidth;
-        float _SpecPower, _SpecIntensity, _ScanSpeed, _ScanScale, _ScanIntensity, _Outline;
-        v2f vert (appdata v)
+        sampler2D _MainTex; float4 _MainTex_ST;
+        sampler2D _Mask;
+        fixed4 _HoloColor, _RimColor;
+        half _BodyDark, _ScanDensity, _ScanSpeed, _ScanStrength;
+        half _GlitchAmount, _GlitchSpeed, _Flicker, _Alpha, _EmissiveR;
+        half _NameRepeat, _NameScroll, _NameSize, _NameCenter, _NameIntensity;
+        static const float4 LEVI[5] = {
+            float4(127,127, 15, 65),
+            float4( 64, 73, 63, 64),
+            float4( 64, 73, 64,127),
+            float4( 64, 73, 63, 64),
+            float4( 64, 65, 15, 65)
+        };
+        struct v2f {
+            float4 pos : SV_POSITION;
+            float2 uv  : TEXCOORD0;
+            float3 wn  : TEXCOORD1;
+            float3 wp  : TEXCOORD2;
+        };
+        half NameMask (float2 uv)
+        {
+            float x = frac(uv.x * _NameRepeat);
+            int ch  = clamp((int)floor(x * 4.0), 0, 3);
+            int col = clamp((int)floor(frac(x * 4.0) * 5.0), 0, 4);
+            int row = clamp((int)floor((1.0 - uv.y) * 7.0), 0, 6);
+            float4 sel = float4(ch == 0, ch == 1, ch == 2, ch == 3);
+            float bits = dot(LEVI[col], sel);
+            return fmod(floor(bits / pow(2.0, (float)row)), 2.0);
+        }
+        v2f vert (appdata_base v)
         {
             v2f o;
-            o.pos = UnityObjectToClipPos(v.vertex);
-            o.wP = mul(unity_ObjectToWorld, v.vertex).xyz;
-            o.wN = UnityObjectToWorldNormal(v.normal);
-            o.uv = v.uv;
+            float t = _Time.y;
+            float3 wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+            wp.y += sin(t * 3.0 + wp.x * 18.0) * 0.004;
+            float band = floor(wp.y * 42.0);
+            float rnd = frac(sin(band * 12.9898 + floor(t * _GlitchSpeed)) * 43758.5453);
+            wp.x += (rnd - 0.5) * _GlitchAmount * 0.02 * step(0.55, rnd);
+            o.pos = mul(UNITY_MATRIX_VP, float4(wp, 1));
+            o.wp = wp;
+            o.wn = UnityObjectToWorldNormal(v.normal);
+            o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
             return o;
         }
-        float seam (float2 uv)
+        fixed4 fragBody (v2f i) : SV_Target
         {
-            float2 g = uv * _CrackScale;
-            float2 f = abs(frac(g) - 0.5);
-            return 1 - smoothstep(0, _CrackWidth, min(f.x, f.y));
+            float t = _Time.y;
+            float3 viewDir = normalize(_WorldSpaceCameraPos - i.wp);
+            half fres = pow(1.0 - saturate(dot(normalize(i.wn), viewDir)), 3.0);
+            half scan = lerp(1.0, sin(i.wp.y * _ScanDensity - t * _ScanSpeed) * 0.5 + 0.5, _ScanStrength);
+            half mask = tex2D(_Mask, i.uv).r;
+            float2 nuv;
+            nuv.x = i.uv.x + t * _NameScroll;
+            nuv.y = (i.uv.y - _NameCenter) / _NameSize + 0.5;
+            half glyph = 0;
+            if (nuv.y > 0.0 && nuv.y < 1.0) glyph = NameMask(nuv) * _NameIntensity;
+            fixed4 tex = tex2D(_MainTex, i.uv);
+            half3 col = tex.rgb * _BodyDark;
+            col += _HoloColor.rgb * (0.35 + fres * 1.1) * scan * _EmissiveR * max(mask, 0.35);
+            col += _RimColor.rgb * pow(fres, 3.0) * 1.4;
+            col += half3(1,1,1) * glyph * (0.7 + scan * 0.3);
+            col += step(0.985, frac(sin(t * 3.0) * 43758.5453)) * 0.6;
+            half alpha = _Alpha * saturate(0.80 + fres * 0.4) + glyph * 0.15;
+            alpha *= 1.0 - _Flicker * step(0.94, frac(sin(t * 8.0) * 43758.5453));
+            return fixed4(col, saturate(alpha));
         }
-        float fres (float3 N, float3 V, float p)
+        fixed4 fragRim (v2f i) : SV_Target
         {
-            return pow(1 - saturate(dot(normalize(N), normalize(V))), p);
+            float3 viewDir = normalize(_WorldSpaceCameraPos - i.wp);
+            half fres = pow(1.0 - saturate(dot(normalize(i.wn), viewDir)), 3.0);
+            return fixed4(_RimColor.rgb * fres * 1.6, 1);
         }
-        float scan (float3 wp)
+        fixed4 fragGlow (v2f i) : SV_Target
         {
-            float s = sin(wp.y * _ScanScale - _Time.y * _ScanSpeed) * 0.5 + 0.5;
-            return step(0.93, s) * _ScanIntensity;
-        }
-        float4 fragBody (v2f i) : SV_Target
-        {
-            float3 N = i.wN;
-            float3 V = _WorldSpaceCameraPos - i.wP;
-            float3 L = normalize(float3(0.35, 0.75, 0.55));
-            float3 H = normalize(L + normalize(V));
-            float spec = pow(saturate(dot(N, H)), _SpecPower) * _SpecIntensity;
-            float rim = fres(N, V, _RimPower) * _RimIntensity;
-            float cr = seam(i.uv);
-            float3 col = _BaseColor.rgb;
-            col += spec;
-            col += rim * _RimColor.rgb;
-            col += cr * _CrackColor.rgb * _GlowIntensity;
-            col += scan(i.wP) * _CrackColor.rgb;
-            return float4(col, 1);
-        }
-        float4 fragRim (v2f i) : SV_Target
-        {
-            float3 V = _WorldSpaceCameraPos - i.wP;
-            float rim = fres(i.wN, V, _RimPower);
-            return float4(_RimColor.rgb * rim * _RimIntensity, 1);
-        }
-        float4 fragGlow (v2f i) : SV_Target
-        {
-            float3 V = _WorldSpaceCameraPos - i.wP;
-            float rim = fres(i.wN, V, _RimPower * 0.6);
-            return float4(_GlowColor.rgb * rim * _GlowIntensity, 1);
+            float3 viewDir = normalize(_WorldSpaceCameraPos - i.wp);
+            half fres = pow(1.0 - saturate(dot(normalize(i.wn), viewDir)), 2.0);
+            return fixed4(_HoloColor.rgb * fres * _EmissiveR, 1);
         }
         ENDCG
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
-            Blend One Zero
-            ZWrite On
-            Cull Back
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment fragBody
@@ -97,8 +121,6 @@ Shader "FF/HoloLEVI"
         Pass
         {
             Blend One One
-            ZWrite Off
-            Cull Back
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment fragRim
@@ -108,7 +130,6 @@ Shader "FF/HoloLEVI"
         Pass
         {
             Blend One One
-            ZWrite Off
             Cull Front
             CGPROGRAM
             #pragma vertex vert
@@ -119,96 +140,113 @@ Shader "FF/HoloLEVI"
     }
     SubShader
     {
-        Tags { "Queue"="Geometry" "RenderType"="Opaque" }
+        Tags { "Queue"="Transparent+1" "RenderType"="Transparent" }
+        Blend SrcAlpha OneMinusSrcAlpha
+        ZWrite Off
+        Cull Back
         CGINCLUDE
         #include "UnityCG.cginc"
-        struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; };
-        struct v2f { float4 pos:SV_POSITION; float3 wN:TEXCOORD0; float3 wP:TEXCOORD1; float2 uv:TEXCOORD2; };
-        float4 _BaseColor, _RimColor, _CrackColor;
-        float _RimPower, _RimIntensity, _CrackScale, _CrackWidth, _GlowIntensity;
-        v2f vert (appdata v)
+        sampler2D _MainTex; float4 _MainTex_ST;
+        fixed4 _HoloColor;
+        half _BodyDark, _Alpha;
+        struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 wn : TEXCOORD1; float3 wp : TEXCOORD2; };
+        v2f vert (appdata_base v)
         {
             v2f o;
             o.pos = UnityObjectToClipPos(v.vertex);
-            o.wP = mul(unity_ObjectToWorld, v.vertex).xyz;
-            o.wN = UnityObjectToWorldNormal(v.normal);
-            o.uv = v.uv;
+            o.wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+            o.wn = UnityObjectToWorldNormal(v.normal);
+            o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
             return o;
         }
-        float4 fragBody (v2f i) : SV_Target
+        fixed4 frag (v2f i) : SV_Target
         {
-            float3 V = _WorldSpaceCameraPos - i.wP;
-            float rim = pow(1 - saturate(dot(normalize(i.wN), normalize(V))), _RimPower);
-            float3 col = _BaseColor.rgb + rim * _RimColor.rgb * _RimIntensity;
-            return float4(col, 1);
+            float3 viewDir = normalize(_WorldSpaceCameraPos - i.wp);
+            half fres = pow(1.0 - saturate(dot(normalize(i.wn), viewDir)), 3.0);
+            half3 col = tex2D(_MainTex, i.uv).rgb * _BodyDark + _HoloColor.rgb * fres;
+            return fixed4(col, _Alpha);
         }
         ENDCG
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
-            Blend One Zero
-            ZWrite On
-            Cull Back
             CGPROGRAM
             #pragma vertex vert
-            #pragma fragment fragBody
+            #pragma fragment frag
             #pragma target 3.0
             ENDCG
         }
         Pass
         {
             Blend One One
-            ZWrite Off
-            Cull Back
             CGPROGRAM
             #pragma vertex vert
-            #pragma fragment fragBody
+            #pragma fragment frag
             #pragma target 3.0
             ENDCG
         }
     }
     SubShader
     {
-        Tags { "Queue"="Geometry" "RenderType"="Opaque" }
+        Tags { "Queue"="Transparent+1" "RenderType"="Transparent" }
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
-            Blend One Zero
-            ZWrite On
+            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off
             Cull Back
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
-            struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; };
-            struct v2f { float4 pos:SV_POSITION; float3 wN:TEXCOORD0; float3 wP:TEXCOORD1; };
-            float4 _BaseColor;
-            v2f vert (appdata v)
+            sampler2D _MainTex; float4 _MainTex_ST;
+            fixed4 _HoloColor;
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            v2f vert (appdata_base v)
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.wP = mul(unity_ObjectToWorld, v.vertex).xyz;
-                o.wN = UnityObjectToWorldNormal(v.normal);
+                o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 return o;
             }
-            float4 frag (v2f i) : SV_Target
+            fixed4 frag (v2f i) : SV_Target
             {
-                return float4(_BaseColor.rgb + i.wN * 0.1, 1);
+                return fixed4(tex2D(_MainTex, i.uv).rgb * 0.2 + _HoloColor.rgb * 0.3, 1);
             }
             ENDCG
         }
     }
     SubShader
     {
-        Tags { "Queue"="Geometry" "RenderType"="Opaque" }
+        Tags { "Queue"="Transparent+1" "RenderType"="Transparent" }
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
-            Blend One Zero
-            ZWrite On
+            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off
             Cull Back
-            ColorMask 0
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.0
+            #include "UnityCG.cginc"
+            sampler2D _MainTex; float4 _MainTex_ST;
+            fixed4 _HoloColor;
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            v2f vert (appdata_base v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+                return o;
+            }
+            fixed4 frag (v2f i) : SV_Target
+            {
+                return fixed4(tex2D(_MainTex, i.uv).rgb * 0.2 + _HoloColor.rgb * 0.3, 1);
+            }
+            ENDCG
         }
     }
+    Fallback "Mobile/Unlit"
 }
