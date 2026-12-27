@@ -21,7 +21,7 @@ jobs:
           targetPlatform: iOS
           buildMethod: BuildHolo.CI
           buildsPath: salida
-          containerRegistryImageVersion: "4.0.0"
+          containerRegistryImageVersion: "4.0"
       - uses: actions/upload-artifact@v4
         with:
           name: holo
