@@ -13,11 +13,19 @@ public class BuildHolo
         string shader = "Assets/holoArcos.shader";
         var imp = AssetImporter.GetAtPath(shader);
         if (imp != null) { imp.assetBundleName = "holo"; imp.SaveAndReimport(); }
+
         string dir = "salida";
         Directory.CreateDirectory(dir);
         BuildPipeline.BuildAssetBundles(dir, BuildAssetBundleOptions.ChunkBasedCompression, BuildTarget.iOS);
-        string src = Path.Combine(dir, "salida");
-        if (File.Exists(src)) { File.Copy(src, Path.Combine(dir, "holo"), true); File.Delete(src); }
+
+        string manif = Path.Combine(dir, "salida");
+        if (File.Exists(manif)) File.Delete(manif);
+        if (File.Exists(manif + ".manifest")) File.Delete(manif + ".manifest");
+
+        string bundle = Path.Combine(dir, "holo");
+        if (!File.Exists(bundle) || new FileInfo(bundle).Length < 3000)
+            throw new System.Exception("Bundle vacio: el shader no se incluyo");
+
         AssetDatabase.Refresh();
     }
 }
