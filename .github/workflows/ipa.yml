@@ -7,9 +7,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 20}
-      - run: npm i @capacitor/cli @capacitor/core @capacitor/ios
+      - run: npm i @capacitor/cli@6 @capacitor/core@6 @capacitor/ios@6
       - run: npx cap add ios
-      - run: sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '15.0'/" ios/App/Podfile
       - run: npx cap sync ios
       - run: |
           cd ios/App
