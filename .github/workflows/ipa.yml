@@ -1,0 +1,20 @@
+name: ipa
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: npm i @capacitor/cli @capacitor/core @capacitor/ios
+      - run: npx cap add ios && npx cap sync ios
+      - run: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+      - run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r DUMPS_AR.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: {name: DUMPS-AR-ipa, path: DUMPS_AR.ipa}
