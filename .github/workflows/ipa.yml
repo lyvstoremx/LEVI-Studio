@@ -8,7 +8,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 20}
       - run: npm i @capacitor/cli @capacitor/core @capacitor/ios
-      - run: npx cap add ios && npx cap sync ios
+      - run: npx cap add ios
+      - run: sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '15.0'/" ios/App/Podfile
+      - run: npx cap sync ios
       - run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
